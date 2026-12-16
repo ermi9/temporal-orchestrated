@@ -17,3 +17,16 @@ The orchestrator offers the same two calls as the engine, so the engine's benchm
 |---|---|
 | `POST /api/flows/{flow}/runs` | starts a run with the body as its input, answers `{"correlationId": ...}` |
 | `GET /api/runs/{id}` | `RUNNING`, then `COMPLETED` or `COMPENSATED` |
+
+## Running it
+
+On the machine that runs the sample services (their network is `choreography_default`, or set
+`SERVICES_NETWORK`), with the engine stack stopped so the two never share the machine:
+
+```sh
+mkdir -m 777 -p timings      # the worker appends its timing events here
+docker compose up -d --build # the API is on port 8090
+```
+
+Then, from the engine's repository, `ENGINE=http://localhost:8090 SYSTEM=temporal
+benchmarks/speed/speed.sh` runs the same cases against it.
