@@ -24,5 +24,26 @@ services:
       POSTGRES_SEEDS: postgresql
     ports: ["127.0.0.1:7233:7233"]
 
+  # The same memory and collector as each of the engine's processes, so neither side gets more.
+  orchestrator:
+    build: .
+    restart: unless-stopped
+    depends_on: [temporal]
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      SERVICES: >-
+        inventory=http://warehouse:9000/inventory,shipping=http://warehouse:9000/shipping,
+        relay=http://warehouse:9000/relay,payment=http://shop:9100/payment,orders=http://shop:9100/orders
+      TIMINGS_FILE: ${TIMINGS_FILE:-/timings/worker.jsonl}
+      JAVA_TOOL_OPTIONS: -Xmx320m -XX:+UseSerialGC
+    ports: ["${PORT:-8090}:8080"]
+    volumes: [./timings:/timings]
+    networks: [default, services]
+
+networks:
+  services:
+    name: ${SERVICES_NETWORK:-choreography_default}
+    external: true
+
 volumes:
   postgres-data:
