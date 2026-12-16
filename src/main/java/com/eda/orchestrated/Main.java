@@ -16,6 +16,7 @@ import java.util.Map;
  *   <li>{@code SERVICES}: each service's address, as {@code name=url,...}</li>
  *   <li>{@code CALL_TIMEOUT}: how long a service may take to answer, in seconds (10, as the engine)</li>
  *   <li>{@code PORT}: where the API listens (8080)</li>
+ *   <li>{@code TIMINGS_FILE}: where the worker appends its timing events; none when unset</li>
  * </ul>
  */
 public final class Main {
@@ -32,7 +33,8 @@ public final class Main {
         var worker = factory.newWorker(FlowWorkflow.TASK_QUEUE);
         worker.registerWorkflowImplementationTypes(FlowWorkflowImpl.class);
         worker.registerActivitiesImplementations(new HttpParticipants(
-                addresses(env("SERVICES", "")), Duration.ofSeconds(Long.parseLong(env("CALL_TIMEOUT", "10")))));
+                addresses(env("SERVICES", "")), Duration.ofSeconds(Long.parseLong(env("CALL_TIMEOUT", "10"))),
+                Timings.toFile(env("TIMINGS_FILE", ""))));
         factory.start();
         new Api(client).serve(Integer.parseInt(env("PORT", "8080")));
         System.out.println("orchestrator is running");

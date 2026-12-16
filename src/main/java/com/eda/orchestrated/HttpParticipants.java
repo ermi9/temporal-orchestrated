@@ -34,20 +34,28 @@ public final class HttpParticipants implements Participants {
 
     private final Map<String, String> urls;
     private final Duration timeout;
+    private final Timings timings;
     private final HttpClient http = HttpClient.newHttpClient();
 
     /** @param urls each service's base address, such as {@code http://warehouse:9000/inventory} */
     public HttpParticipants(Map<String, String> urls, Duration timeout) {
+        this(urls, timeout, Timings.NONE);
+    }
+
+    /** @param timings where the worker records picking up, calling and hearing back from a step */
+    public HttpParticipants(Map<String, String> urls, Duration timeout, Timings timings) {
         this.urls = Map.copyOf(urls);
         this.timeout = Objects.requireNonNull(timeout, "timeout");
+        this.timings = Objects.requireNonNull(timings, "timings");
     }
 
     @Override
     public Map<String, Object> step(StepCall call) {
+        timings.record(call, "PICKED");
         var body = bodyOf(call);
         body.put("visit", 1);
         body.put("results", call.results());
-        var response = post(call, "/choreography/steps/", body);
+        var response = timed(call, "", () -> post(call, "/choreography/steps/", body));
         if (response.statusCode() == 422 || response.statusCode() == 409) {
             throw ApplicationFailure.newNonRetryableFailure(
                     call.service() + " refused step " + call.step() + ": " + response.body(), REFUSED);
@@ -72,10 +80,23 @@ public final class HttpParticipants implements Participants {
     public void undo(StepCall call) {
         var body = bodyOf(call);
         body.put("result", call.results());
-        var response = post(call, "/choreography/undo/", body);
+        var response = timed(call, "UNDO_", () -> post(call, "/choreography/undo/", body));
         if (response.statusCode() / 100 != 2) {
             throw ApplicationFailure.newFailure(
                     call.service() + " answered undoing " + call.step() + " with " + response.statusCode(), "UndoFailed");
+        }
+    }
+
+    /** The call, between CALLED and ANSWERED, or THREW when no answer came. */
+    private HttpResponse<String> timed(StepCall call, String prefix, java.util.function.Supplier<HttpResponse<String>> post) {
+        timings.record(call, prefix + "CALLED");
+        try {
+            var response = post.get();
+            timings.record(call, prefix + "ANSWERED");
+            return response;
+        } catch (RuntimeException e) {
+            timings.record(call, prefix + "THREW");
+            throw e;
         }
     }
 
