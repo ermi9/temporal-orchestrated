@@ -11,29 +11,62 @@ services:
       POSTGRES_USER: temporal
       POSTGRES_PASSWORD: temporal
     volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U temporal"]
+      interval: 2s
+      retries: 60
+
+  # Creates the two databases' tables, then exits.
+  schema:
+    image: temporalio/admin-tools:1.29
+    depends_on:
+      postgresql: {condition: service_healthy}
+    environment:
+      SQL_PASSWORD: temporal
+    entrypoint: ["/bin/sh", "/setup/schema.sh"]
+    volumes: [./temporal:/setup:ro]
 
   temporal:
-    image: temporalio/auto-setup:1.29.7
+    image: temporalio/server:1.29.7
     restart: unless-stopped
-    depends_on: [postgresql]
+    depends_on:
+      schema: {condition: service_completed_successfully}
     environment:
       DB: postgres12
       DB_PORT: 5432
       POSTGRES_USER: temporal
       POSTGRES_PWD: temporal
       POSTGRES_SEEDS: postgresql
+      BIND_ON_IP: 0.0.0.0
+    volumes: [./temporal:/setup:ro]
     ports: ["127.0.0.1:7233:7233"]
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "7233"]
+      interval: 2s
+      retries: 60
+
+  # Creates the default namespace, then exits.
+  namespace:
+    image: temporalio/admin-tools:1.29
+    depends_on:
+      temporal: {condition: service_healthy}
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+    entrypoint: ["/bin/sh", "/setup/namespace.sh"]
+    volumes: [./temporal:/setup:ro]
 
   # The same memory and collector as each of the engine's processes, so neither side gets more.
   orchestrator:
     build: .
     restart: unless-stopped
-    depends_on: [temporal]
+    depends_on:
+      namespace: {condition: service_completed_successfully}
     environment:
       TEMPORAL_ADDRESS: temporal:7233
       SERVICES: >-
         inventory=http://warehouse:9000/inventory,shipping=http://warehouse:9000/shipping,
         relay=http://warehouse:9000/relay,payment=http://shop:9100/payment,orders=http://shop:9100/orders
+      POLLERS: ${POLLERS:-autoscaling}
       TIMINGS_FILE: ${TIMINGS_FILE:-/timings/worker.jsonl}
       JAVA_TOOL_OPTIONS: -Xmx320m -XX:+UseSerialGC
     ports: ["${PORT:-8090}:8080"]
