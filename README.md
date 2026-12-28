@@ -1,6 +1,6 @@
 # temporal-orchestrated
 
-The orchestrated counterpart of [eda-choreography-engine](https://github.com/ermi9/eda-choreography-engine),
+The orchestrated counterpart of [EDA-choreography](https://github.com/ermi9/EDA-choreography),
 built on [Temporal](https://temporal.io) to compare the two on speed and reliability.
 
 Only who is in control differs. Both call the same
