@@ -4,6 +4,8 @@ import io.temporal.client.WorkflowClient;
 import io.temporal.serviceclient.WorkflowServiceStubs;
 import io.temporal.serviceclient.WorkflowServiceStubsOptions;
 import io.temporal.worker.WorkerFactory;
+import io.temporal.worker.WorkerOptions;
+import io.temporal.worker.tuning.PollerBehaviorAutoscaling;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -15,6 +17,8 @@ import java.util.Map;
  *   <li>{@code TEMPORAL_ADDRESS}: the Temporal server (localhost:7233)</li>
  *   <li>{@code SERVICES}: each service's address, as {@code name=url,...}</li>
  *   <li>{@code CALL_TIMEOUT}: how long a service may take to answer, in seconds (10, as the engine)</li>
+ *   <li>{@code POLLERS}: {@code autoscaling}, or {@code fixed} for the SDK's five of each kind
+ *       (autoscaling)</li>
  *   <li>{@code PORT}: where the API listens (8080)</li>
  *   <li>{@code TIMINGS_FILE}: where the worker appends its timing events; none when unset</li>
  * </ul>
@@ -30,7 +34,7 @@ public final class Main {
                 .build());
         var client = WorkflowClient.newInstance(services);
         var factory = WorkerFactory.newInstance(client);
-        var worker = factory.newWorker(FlowWorkflow.TASK_QUEUE);
+        var worker = factory.newWorker(FlowWorkflow.TASK_QUEUE, workerOptions(env("POLLERS", "autoscaling")));
         worker.registerWorkflowImplementationTypes(FlowWorkflowImpl.class);
         worker.registerActivitiesImplementations(new HttpParticipants(
                 addresses(env("SERVICES", "")), Duration.ofSeconds(Long.parseLong(env("CALL_TIMEOUT", "10"))),
@@ -38,6 +42,18 @@ public final class Main {
         factory.start();
         new Api(client).serve(Integer.parseInt(env("PORT", "8080")));
         System.out.println("orchestrator is running");
+    }
+
+    /** Temporal recommends letting the number of pollers follow the load for most workers. */
+    static WorkerOptions workerOptions(String pollers) {
+        return switch (pollers) {
+            case "autoscaling" -> WorkerOptions.newBuilder()
+                    .setWorkflowTaskPollersBehavior(new PollerBehaviorAutoscaling())
+                    .setActivityTaskPollersBehavior(new PollerBehaviorAutoscaling())
+                    .build();
+            case "fixed" -> WorkerOptions.getDefaultInstance();
+            default -> throw new IllegalArgumentException("POLLERS is autoscaling or fixed, not " + pollers);
+        };
     }
 
     static Map<String, String> addresses(String spec) {
