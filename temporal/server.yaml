@@ -1,0 +1,4 @@
+# Lets a worker that finishes a workflow task get the next activity in the same answer, instead of
+# polling for it. The Java SDK asks for this by default; a self-hosted server refuses unless told.
+system.enableActivityEagerExecution:
+  - value: true
