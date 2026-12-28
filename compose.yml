@@ -1,6 +1,9 @@
 # The Temporal server on Postgres, and the orchestrator: its worker and the API that starts runs.
 # The orchestrator calls the sample services on the network they share with the engine stack, so
 # both systems call the same containers. Stop the engine stack before measuring this one.
+#
+# The number of history shards is fixed when the database is first set up. To change
+# HISTORY_SHARDS, start again with `docker compose down -v`.
 name: temporal
 
 services:
@@ -38,6 +41,8 @@ services:
       POSTGRES_PWD: temporal
       POSTGRES_SEEDS: postgresql
       BIND_ON_IP: 0.0.0.0
+      # Temporal's advice for a small production cluster. Its image falls back to 4.
+      NUM_HISTORY_SHARDS: ${HISTORY_SHARDS:-512}
     volumes: [./temporal:/setup:ro]
     ports: ["127.0.0.1:7233:7233"]
     healthcheck:
